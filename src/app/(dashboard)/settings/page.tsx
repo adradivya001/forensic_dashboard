@@ -11,6 +11,7 @@ const EMPTY_SETTINGS: SiteSettings = {
   email: "",
   phone: "",
   whatsapp: "",
+  whatsappMessage: "",
   hours: "",
   shortHours: "",
 };
@@ -27,7 +28,17 @@ export default function SettingsPage() {
       const res = await fetch("/api/proxy/settings", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load settings");
-      setSettings({ ...EMPTY_SETTINGS, ...data });
+      const raw = data.settings || data.data || data || {};
+      setSettings({
+        location: raw.location ?? "",
+        shortLocation: raw.shortLocation ?? raw.short_location ?? "",
+        email: raw.email ?? "",
+        phone: raw.phone ?? "",
+        whatsapp: raw.whatsapp ?? "",
+        whatsappMessage: raw.whatsappMessage ?? raw.whatsapp_message ?? "",
+        hours: raw.hours ?? "",
+        shortHours: raw.shortHours ?? raw.short_hours ?? "",
+      });
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load settings",
@@ -191,6 +202,19 @@ export default function SettingsPage() {
                 value={settings.shortHours}
                 onChange={(e) => updateField("shortHours", e.target.value)}
                 placeholder="Mon-Sat 9am-6pm"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                Default WhatsApp Message (whatsappMessage)
+              </label>
+              <textarea
+                rows={3}
+                value={settings.whatsappMessage || ""}
+                onChange={(e) => updateField("whatsappMessage", e.target.value)}
+                placeholder="Hello A1 Forensics, I would like to inquire about a forensic service."
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>

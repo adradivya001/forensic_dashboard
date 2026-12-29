@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, FileText, X } from "lucide-react";
+import { Plus, Trash2, Loader2, FileText, X, Edit3 } from "lucide-react";
 import { BlogArticle } from "@/types/forensics";
 import { useToast } from "@/components/ToastProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -29,6 +29,7 @@ export default function BlogPage() {
   const [articles, setArticles] = useState<BlogArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_ARTICLE);
   const [customCategory, setCustomCategory] = useState("");
   const [creating, setCreating] = useState(false);
@@ -58,6 +59,30 @@ export default function BlogPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function openCreateModal() {
+    setEditingId(null);
+    setForm(EMPTY_ARTICLE);
+    setCustomCategory("");
+    setShowCreateModal(true);
+  }
+
+  function openEditModal(article: BlogArticle) {
+    setEditingId(article.id);
+    const isPreset = PRESET_CATEGORIES.includes(article.category);
+    setForm({
+      id: article.id,
+      title: article.title,
+      category: isPreset ? article.category : "__custom__",
+      author: article.author,
+      date: article.date,
+      readTime: article.readTime,
+      driveId: article.driveId,
+      summary: article.summary,
+    });
+    setCustomCategory(isPreset ? "" : article.category);
+    setShowCreateModal(true);
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
@@ -76,26 +101,36 @@ export default function BlogPage() {
         driveId: form.driveId.trim(),
         summary: form.summary.trim(),
       };
-      if (form.id.trim()) {
+      if (editingId) {
+        payload.id = editingId;
+      } else if (form.id.trim()) {
         payload.id = form.id.trim();
       }
 
       const res = await fetch("/api/proxy/articles", {
-        method: "POST",
+        method: editingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create article");
+      if (!res.ok)
+        throw new Error(
+          data.error ||
+            (editingId ? "Failed to update article" : "Failed to create article")
+        );
 
-      showToast("Article published successfully.", "success");
+      showToast(
+        editingId ? "Article updated successfully." : "Article published successfully.",
+        "success"
+      );
       setShowCreateModal(false);
+      setEditingId(null);
       setForm(EMPTY_ARTICLE);
       setCustomCategory("");
       await fetchArticles();
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to create article",
+        err instanceof Error ? err.message : "Failed to save article",
         "error"
       );
     } finally {
@@ -141,7 +176,7 @@ export default function BlogPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 transition-colors"
           >
             <Plus className="h-4 w-4" />
@@ -209,14 +244,24 @@ export default function BlogPage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(article)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/50 bg-red-950/40 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-900/50 transition-colors shrink-0 self-start"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+              <div className="flex items-center gap-2 shrink-0 self-start">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(article)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700 transition-colors"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(article)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/50 bg-red-950/40 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-900/50 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -228,7 +273,7 @@ export default function BlogPage() {
           <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl my-8">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-semibold text-white">
-                Create Research Article
+                {editingId ? "Edit Research Article" : "Create Research Article"}
               </h2>
               <button
                 type="button"
@@ -403,7 +448,13 @@ export default function BlogPage() {
                   className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
                 >
                   {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {creating ? "Publishing..." : "Publish Article"}
+                  {creating
+                    ? editingId
+                      ? "Saving..."
+                      : "Publishing..."
+                    : editingId
+                    ? "Save Changes"
+                    : "Publish Article"}
                 </button>
               </div>
             </form>

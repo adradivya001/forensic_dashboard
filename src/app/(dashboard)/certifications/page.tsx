@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, Award, X } from "lucide-react";
+import { Plus, Trash2, Loader2, Award, X, Edit3 } from "lucide-react";
 import { Certification } from "@/types/forensics";
 import { useToast } from "@/components/ToastProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -21,6 +21,7 @@ export default function CertificationsPage() {
   const [certifications, setCertifications] = useState<Certification[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_CERT);
   const [creating, setCreating] = useState(false);
 
@@ -36,8 +37,17 @@ export default function CertificationsPage() {
       const data = await res.json();
       if (!res.ok)
         throw new Error(data.error || "Failed to load certifications");
+      const rawList = Array.isArray(data) ? data : data.certifications || [];
       setCertifications(
-        Array.isArray(data) ? data : data.certifications || []
+        rawList.map((c: Record<string, unknown>) => ({
+          id: String(c.id ?? ""),
+          title: String(c.title ?? ""),
+          issuer: String(c.issuer ?? ""),
+          year: c.year ? String(c.year) : "",
+          credentialId: String(c.credentialId ?? c.credential_id ?? ""),
+          description: c.description ? String(c.description) : "",
+          driveId: String(c.driveId ?? c.drive_id ?? ""),
+        }))
       );
     } catch (err) {
       showToast(
@@ -54,6 +64,26 @@ export default function CertificationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function openCreateModal() {
+    setEditingId(null);
+    setForm(EMPTY_CERT);
+    setShowCreateModal(true);
+  }
+
+  function openEditModal(cert: Certification) {
+    setEditingId(cert.id);
+    setForm({
+      id: cert.id,
+      title: cert.title,
+      issuer: cert.issuer,
+      year: cert.year || "",
+      credentialId: cert.credentialId || "",
+      description: cert.description || "",
+      driveId: cert.driveId || "",
+    });
+    setShowCreateModal(true);
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
@@ -62,7 +92,11 @@ export default function CertificationsPage() {
         title: form.title.trim(),
         issuer: form.issuer.trim(),
       };
-      if (form.id.trim()) payload.id = form.id.trim();
+      if (editingId) {
+        payload.id = editingId;
+      } else if (form.id.trim()) {
+        payload.id = form.id.trim();
+      }
       if (form.year?.trim()) payload.year = form.year.trim();
       if (form.credentialId?.trim())
         payload.credentialId = form.credentialId.trim();
@@ -71,21 +105,32 @@ export default function CertificationsPage() {
       if (form.driveId?.trim()) payload.driveId = form.driveId.trim();
 
       const res = await fetch("/api/proxy/certifications", {
-        method: "POST",
+        method: editingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok)
-        throw new Error(data.error || "Failed to add certification");
+        throw new Error(
+          data.error ||
+            (editingId
+              ? "Failed to update certification"
+              : "Failed to add certification")
+        );
 
-      showToast("Certification added successfully.", "success");
+      showToast(
+        editingId
+          ? "Certification updated successfully."
+          : "Certification added successfully.",
+        "success"
+      );
       setShowCreateModal(false);
+      setEditingId(null);
       setForm(EMPTY_CERT);
       await fetchCertifications();
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to add certification",
+        err instanceof Error ? err.message : "Failed to save certification",
         "error"
       );
     } finally {
@@ -131,7 +176,7 @@ export default function CertificationsPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 transition-colors"
           >
             <Plus className="h-4 w-4" />
@@ -182,22 +227,43 @@ export default function CertificationsPage() {
                 )}
                 {cert.driveId && (
                   <p className="text-xs text-slate-400">
-                    Certificate PDF ID:{" "}
-                    <code className="text-slate-300 bg-slate-950 px-1.5 py-0.5 rounded">
-                      {cert.driveId}
-                    </code>
+                    Drive PDF:{" "}
+                    {cert.driveId.startsWith("http") ? (
+                      <a
+                        href={cert.driveId}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-400 hover:text-sky-300 underline"
+                      >
+                        Open PDF
+                      </a>
+                    ) : (
+                      <code className="text-slate-300 bg-slate-950 px-1.5 py-0.5 rounded">
+                        {cert.driveId}
+                      </code>
+                    )}
                   </p>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(cert)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/50 bg-red-950/40 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-900/50 transition-colors shrink-0 self-start"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+              <div className="flex items-center gap-2 shrink-0 self-start">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(cert)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700 transition-colors"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(cert)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/50 bg-red-950/40 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-900/50 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -209,7 +275,7 @@ export default function CertificationsPage() {
           <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl my-8">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-semibold text-white">
-                Add Certification
+                {editingId ? "Edit Certification" : "Add Certification"}
               </h2>
               <button
                 type="button"
@@ -286,7 +352,7 @@ export default function CertificationsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-1">
-                    Google Drive PDF ID (optional)
+                    Google Drive PDF URL or File ID (optional)
                   </label>
                   <input
                     type="text"
@@ -294,7 +360,7 @@ export default function CertificationsPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, driveId: e.target.value }))
                     }
-                    placeholder="Drive file ID"
+                    placeholder="https://drive.google.com/file/d/.../view?usp=sharing or 1AbC..."
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
                   />
                 </div>
@@ -329,7 +395,13 @@ export default function CertificationsPage() {
                   className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
                 >
                   {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {creating ? "Adding..." : "Add Certification"}
+                  {creating
+                    ? editingId
+                      ? "Saving..."
+                      : "Adding..."
+                    : editingId
+                    ? "Save Changes"
+                    : "Add Certification"}
                 </button>
               </div>
             </form>

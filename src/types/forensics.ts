@@ -4,6 +4,7 @@ export interface SiteSettings {
   email: string;
   phone: string;
   whatsapp: string;
+  whatsappMessage?: string;
   hours: string;
   shortHours: string;
 }
